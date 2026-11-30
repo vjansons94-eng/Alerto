@@ -37,6 +37,7 @@
     padding: 14px 16px; cursor: pointer; width: 100%;
   }
   .btn-main { background: var(--accent); color: var(--accent-text); font-size: 19px; }
+  .btn-voice { background: var(--card); color: var(--text); font-size: 19px; margin-top: 10px; }
   .btn-soft { background: var(--bg); color: var(--text); }
   .btn-danger { background: var(--bg); color: var(--danger); }
   textarea {
@@ -63,7 +64,8 @@
   <h2>Kādu auto meklē?</h2>
   <textarea id="newText" placeholder="Piemēram: Golfs, dīzelis, automāts, līdz 5 000 €, ne vecāks par 2010"></textarea>
   <button class="btn-main" id="addBtn">Pievienot auto</button>
-  <p class="tip">🎤 Balss ziņu vari sūtīt arī tieši čatā.</p>
+  <button class="btn-voice" id="voiceBtn">🎤 Ierunāt balsī</button>
+  <p class="tip">Nospied 🎤, lapa aizvērsies, un tu varēsi ierunāt balss ziņu čatā.</p>
 
   <h2 id="listTitle">Mani filtri</h2>
   <div id="list"></div>
@@ -123,7 +125,10 @@
     const ta = el("textarea");
     ta.placeholder = "Ko mainīt? Piemēram: līdz 10 000 €";
     const save = el("button", "btn-main", "Saglabāt izmaiņas");
-    box.append(ta, save);
+    const voice = el("button", "btn-voice", "🎤 Ierunāt izmaiņas");
+    voice.style.background = "var(--bg)";
+    box.append(ta, save, voice);
+    voice.onclick = () => send({ a: "voice", id: f.id });
     card.appendChild(box);
 
     editBtn.onclick = () => {
@@ -151,6 +156,7 @@
     if (!text) { ta.focus(); return; }
     send({ a: "add", text: text });
   };
+  document.getElementById("voiceBtn").onclick = () => send({ a: "voice" });
 </script>
 </body>
 </html>
