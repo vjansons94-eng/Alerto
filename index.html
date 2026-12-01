@@ -1,4 +1,626 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Alerto</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  /* Colors come from the user's Telegram theme, so light and dark mode both work */
+  :root {
+    --page: var(--tg-theme-secondary-bg-color, #f1f2f6);
+    --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+    --text: var(--tg-theme-text-color, #0f1419);
+    --hint: var(--tg-theme-hint-color, #8b93a1);
+    --accent: var(--tg-theme-button-color, #2a9df4);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --danger: var(--tg-theme-destructive-text-color, #e5484d);
+    --ok: #22b35e;
+    --rec: #ef4444;
+    --soft: rgba(42, 157, 244, .12);
+    --field: rgba(127, 127, 127, .10);
+    --line: rgba(127, 127, 127, .18);
+    --radius: 18px;
+  }
+  @supports (color: color-mix(in srgb, red, blue)) {
+    :root {
+      --soft: color-mix(in srgb, var(--accent) 13%, transparent);
+      --field: color-mix(in srgb, var(--text) 6%, var(--surface));
+      --line: color-mix(in srgb, var(--text) 12%, transparent);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--page); color: var(--text); }
+  body {
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 16px; line-height: 1.4;
+  }
+  button { font: inherit; border: 0; cursor: pointer; color: inherit; background: none; }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .4; pointer-events: none; }
+  [hidden] { display: none !important; }
 
+  /* ----- header ----- */
+  .top { display: flex; align-items: center; gap: 12px; padding: 4px 4px 16px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 14px; flex: none;
+    display: grid; place-items: center; font-size: 24px;
+    background: var(--accent); box-shadow: 0 6px 16px -6px var(--accent);
+  }
+  .brand-name { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--hint); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hint); flex: none; }
+  .status.live .dot { background: var(--ok); animation: pulse 2s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 179, 94, .55); }
+    70% { box-shadow: 0 0 0 7px rgba(34, 179, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 179, 94, 0); }
+  }
+
+  /* ----- cards ----- */
+  .card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .label { display: block; font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+  textarea {
+    width: 100%; min-height: 84px; resize: none; display: block;
+    font: inherit; font-size: 16px; color: var(--text);
+    padding: 12px 14px; border-radius: 14px; border: 1.5px solid transparent;
+    background: var(--field);
+  }
+  textarea::placeholder { color: var(--hint); }
+  textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+
+  .chips {
+    display: flex; gap: 8px; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 2px;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; white-space: nowrap; font-size: 14px; font-weight: 550;
+    padding: 8px 12px; border-radius: 999px; background: var(--soft); color: var(--accent);
+  }
+
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .btn-primary {
+    flex: 1; min-height: 52px; border-radius: 14px; padding: 0 16px;
+    background: var(--accent); color: var(--accent-text); font-size: 17px; font-weight: 650;
+  }
+  .btn-mic {
+    width: 52px; height: 52px; flex: none; border-radius: 14px;
+    display: grid; place-items: center; background: var(--soft); color: var(--accent);
+  }
+  .btn-mic svg { width: 24px; height: 24px; }
+  .hint { color: var(--hint); font-size: 13.5px; margin: 10px 2px 0; }
+
+  .limit {
+    background: var(--soft); color: var(--text); border-radius: 14px;
+    padding: 12px 14px; font-size: 15px;
+  }
+
+  /* ----- filter list ----- */
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 22px 6px 10px; }
+  .section-head h2 { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--hint); margin: 0; }
+  .count { font-size: 13px; color: var(--hint); font-variant-numeric: tabular-nums; }
+
+  .fcard { padding: 14px 14px 12px; }
+  .fhead { display: flex; gap: 12px; align-items: flex-start; }
+  .num {
+    width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center;
+    background: var(--soft); color: var(--accent); font-weight: 700; font-size: 15px;
+  }
+  .fmain { flex: 1; min-width: 0; }
+  .fname { font-weight: 700; font-size: 16.5px; line-height: 1.3; }
+  .fsum { color: var(--hint); font-size: 14.5px; margin-top: 2px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0 46px; }
+  .tag { font-size: 13px; padding: 4px 9px; border-radius: 8px; background: var(--field); white-space: nowrap; }
+  .frow { display: flex; gap: 8px; margin: 12px 0 0 46px; }
+  .btn-soft {
+    flex: 1; min-height: 40px; border-radius: 11px; background: var(--field);
+    font-size: 15px; font-weight: 600;
+  }
+  .fcard.open .btn-soft { background: var(--soft); color: var(--accent); }
+  .btn-icon {
+    width: 40px; height: 40px; flex: none; border-radius: 11px; display: grid; place-items: center;
+    background: var(--field); color: var(--danger);
+  }
+  .btn-icon svg { width: 19px; height: 19px; }
+  .edit { margin: 12px 0 0 46px; }
+  .edit textarea { min-height: 64px; }
+  .edit .actions { margin-top: 10px; }
+  .edit .btn-primary, .edit .btn-mic { min-height: 46px; height: 46px; }
+  .edit .btn-mic { width: 46px; }
+
+  .empty { text-align: center; padding: 26px 20px; }
+  .empty .big { font-size: 38px; }
+  .empty b { display: block; font-size: 17px; margin: 6px 0 4px; }
+  .empty p { margin: 0; color: var(--hint); font-size: 14.5px; }
+
+  .notice { background: #fff4d6; color: #6b4e00; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; margin-bottom: 14px; }
+
+  .foot { text-align: center; margin-top: 20px; }
+  .ver { color: var(--hint); font-size: 12.5px; padding: 6px 10px; }
+  #diag { color: var(--hint); font-size: 11.5px; margin-top: 4px; word-break: break-word; }
+
+  /* ----- recording sheet ----- */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 10;
+    display: flex; align-items: flex-end; animation: fade .18s ease-out;
+  }
+  .sheet {
+    width: 100%; background: var(--surface); border-radius: 24px 24px 0 0;
+    padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); text-align: center;
+    animation: up .24s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  .rec-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; }
+  .rec-title .dot { background: var(--rec); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .rec-sub { color: var(--hint); font-size: 14.5px; margin-top: 4px; }
+  #wave { display: block; width: 100%; height: 110px; margin: 14px 0 6px; color: var(--accent); }
+  .nomic-icon {
+    width: 64px; height: 64px; border-radius: 50%; margin: 6px auto 14px; display: grid; place-items: center;
+    background: var(--field); color: var(--hint);
+  }
+  .nomic-icon svg { width: 30px; height: 30px; }
+  .nomic-text { color: var(--hint); font-size: 15px; margin: 8px 6px 20px; }
+  .btn-chat { background: var(--accent); color: var(--accent-text); }
+  .rec-time { font-variant-numeric: tabular-nums; font-size: 15px; color: var(--hint); }
+  .rec-time b { color: var(--text); font-size: 20px; }
+  .bar { height: 4px; border-radius: 2px; background: var(--field); margin: 10px 8px 20px; overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--rec); transition: width .2s linear; }
+  .rec-actions { display: flex; gap: 10px; }
+  .rec-actions button { flex: 1; min-height: 52px; border-radius: 14px; font-size: 17px; font-weight: 650; }
+  .btn-cancel { background: var(--field); }
+  .btn-send { background: var(--rec); color: #fff; }
+  .spinner {
+    width: 34px; height: 34px; margin: 26px auto 18px; border-radius: 50%;
+    border: 3px solid var(--field); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div class="notice" id="notice" hidden>Šī lapa darbojas tikai, ja to atver caur Alerto botu Telegram.</div>
+
+  <header class="top">
+    <div class="logo">🚗</div>
+    <div>
+      <div class="brand-name">Alerto</div>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Jauni ss.com sludinājumi</span></div>
+    </div>
+  </header>
+
+  <!-- new filter -->
+  <section class="card" id="composer">
+    <label class="label" for="newText">Kādu auto meklē?</label>
+    <textarea id="newText" rows="3" maxlength="500"
+      placeholder="Piemēram: Golfs, dīzelis, automāts, līdz 5 000 €, ne vecāks par 2010"></textarea>
+    <div class="chips" id="examples"></div>
+    <div class="actions">
+      <button class="btn-mic" id="voiceBtn" aria-label="Ierunāt balsī"></button>
+      <button class="btn-primary" id="addBtn" disabled>Pievienot filtru</button>
+    </div>
+    <p class="hint">Raksti vai runā brīvi, latviski vai krieviski. Bots atbildēs čatā.</p>
+  </section>
+  <section class="card" id="limitBox" hidden>
+    <div class="limit">Tev jau ir maksimālais filtru skaits. Izdzēs kādu zemāk, lai pievienotu jaunu.</div>
+  </section>
+
+  <div class="section-head"><h2>Mani filtri</h2><span class="count" id="count"></span></div>
+  <div id="list"></div>
+
+  <div class="foot">
+    <button class="ver" id="ver">Alerto · versija 8</button>
+    <div id="diag" hidden></div>
+  </div>
+
+  <!-- voice recording sheet -->
+  <div class="backdrop" id="recSheet" hidden>
+    <div class="sheet">
+      <div id="recLive">
+        <div class="rec-title"><span class="dot"></span>Klausos</div>
+        <div class="rec-sub" id="recSub">Saki, kādu auto meklē</div>
+        <canvas id="wave"></canvas>
+        <div class="rec-time"><b id="recTime">0:00</b> / 0:40</div>
+        <div class="bar"><span id="recBar"></span></div>
+        <div class="rec-actions">
+          <button class="btn-cancel" id="recCancel">Atcelt</button>
+          <button class="btn-send" id="recSend">Sūtīt</button>
+        </div>
+      </div>
+      <div id="recSending" hidden>
+        <div class="spinner"></div>
+        <div class="rec-title">Sūta...</div>
+        <div class="rec-sub">Bots atbildēs čatā pēc dažām sekundēm</div>
+      </div>
+      <div id="recNoMic" hidden>
+        <div class="nomic-icon" id="noMicIcon"></div>
+        <div class="rec-title" id="noMicTitle">Mikrofons nav pieejams</div>
+        <div class="nomic-text" id="noMicText"></div>
+        <div class="rec-actions">
+          <button class="btn-cancel" id="noMicClose">Aizvērt</button>
+          <button class="btn-chat" id="noMicChat">Ierakstīt čatā</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const MAX_FILTERS = 10;     // same as MAX_FILTERS in bot.py
+  const MAX_SECONDS = 40;
+  const ICON_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
+  const EXAMPLES = [
+    "Golfs, dīzelis, līdz 5 000 €",
+    "BMW 5. sērija, automāts, no 2012",
+    "Jebkurš auto līdz 1 500 €, ar TA",
+    "Audi vai Škoda universālis, līdz 250 000 km",
+  ];
+
+  // ---------- Telegram ----------
+  const tg = window.Telegram ? window.Telegram.WebApp : null;
+  const inTelegram = !!(tg && tg.platform && tg.platform !== "unknown");  // keyboard-button pages get no initData
+  const canUse = v => !!(tg && tg.isVersionAtLeast && tg.isVersionAtLeast(v));
+  if (tg) {
+    tg.ready(); tg.expand();
+    try { if (canUse("6.1")) { tg.setHeaderColor("secondary_bg_color"); tg.setBackgroundColor("secondary_bg_color"); } } catch (e) {}
+  }
+
+  function haptic(kind, style) {
+    try {
+      if (!canUse("6.1")) return;
+      if (kind === "impact") tg.HapticFeedback.impactOccurred(style || "light");
+      else if (kind === "notify") tg.HapticFeedback.notificationOccurred(style || "success");
+      else tg.HapticFeedback.selectionChanged();
+    } catch (e) {}
+  }
+  function notify(msg) {
+    if (canUse("6.2")) tg.showAlert(msg); else alert(msg);
+  }
+  function confirmBox(msg, cb) {
+    if (canUse("6.2")) tg.showConfirm(msg, cb); else cb(confirm(msg));
+  }
+  function send(data) {
+    if (tg && tg.sendData && inTelegram) {
+      haptic("notify", "success");
+      tg.sendData(JSON.stringify(data));   // sends to the bot and closes the page
+    } else {
+      notify("Atver šo lapu caur Alerto botu Telegram.");
+    }
+  }
+
+  // ---------- data from the page address: ?t=..&d=<base64>&v=<voice address>&k=<key> ----------
+  function param(name) {
+    const m = (location.search.match(new RegExp("[?&]" + name + "=([^&#]+)")) ||
+               location.hash.match(new RegExp("[#&]" + name + "=([^&#]+)")));
+    return m ? m[1] : "";
+  }
+  function readFilters() {
+    if (param("demo")) return DEMO;
+    try {
+      let b64 = param("d");
+      if (!b64) return [];
+      b64 = b64.replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) { return []; }
+  }
+  // ?demo=1 shows example filters, only for looking at the design in a normal browser
+  const DEMO = [
+    { id: 1, name: "Golf dīzelis līdz 5k", summary: "VW Golf ar dīzeļdzinēju, līdz 5 000 €, ne vecāks par 2010.", p: 5000, y: 2010 },
+    { id: 2, name: "BMW 5 automāts", summary: "BMW 5. sērija ar automātisko kārbu, līdz 8 000 €, nobraukums līdz 250 000 km.", p: 8000, km: 250000 },
+    { id: 3, name: "Lēti auto ar TA", summary: "Jebkurš auto līdz 1 500 € ar derīgu tehnisko apskati.", p: 1500 },
+  ];
+
+  const voiceUrl = param("v") ? decodeURIComponent(param("v")) : "";
+  const voiceKey = param("k");
+  const filters = readFilters();
+  const isDemo = !!param("demo");
+
+  // ---------- small helpers ----------
+  const $ = id => document.getElementById(id);
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  const money = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " €";
+  const km = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " km";
+
+  // ---------- header status ----------
+  // If this page comes from the bot's own address, the bot is running right now.
+  const live = voiceUrl && location.origin === voiceUrl.replace(/\/+$/, "");
+  if (live || isDemo) {
+    $("status").classList.add("live");
+    $("statusText").textContent = "Aktīvs · seko ss.com";
+  }
+  if (!tg && !isDemo) $("notice").hidden = false;
+
+  // ---------- new filter ----------
+  const newText = $("newText");
+  const addBtn = $("addBtn");
+  $("voiceBtn").innerHTML = ICON_MIC;
+  const autoGrow = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 3, 200) + "px"; };
+  newText.addEventListener("input", () => { addBtn.disabled = !newText.value.trim(); autoGrow(newText); });
+
+  EXAMPLES.forEach(t => {
+    const c = el("button", "chip", t);
+    c.onclick = () => {
+      newText.value = t; addBtn.disabled = false; autoGrow(newText); haptic("select");
+    };
+    $("examples").appendChild(c);
+  });
+  addBtn.onclick = () => {
+    const text = newText.value.trim();
+    if (text) send({ a: "add", text });
+  };
+  $("voiceBtn").onclick = () => startVoice(0);
+
+  if (filters.length >= MAX_FILTERS) {
+    $("composer").hidden = true;
+    $("limitBox").hidden = false;
+  }
+
+  // ---------- filter list ----------
+  const list = $("list");
+  $("count").textContent = `${filters.length} / ${MAX_FILTERS}`;
+  let openCard = null;
+
+  if (!filters.length) {
+    const box = el("div", "card empty");
+    box.appendChild(el("div", "big", "🔔"));
+    box.appendChild(el("b", "", "Vēl nav neviena filtra"));
+    box.appendChild(el("p", "", "Uzraksti augšā, kādu auto meklē, vai izvēlies piemēru. Tiklīdz ss.com parādīsies tāds auto, tu saņemsi ziņu."));
+    list.appendChild(box);
+  }
+
+  filters.forEach((f, i) => {
+    const card = el("div", "card fcard");
+    const head = el("div", "fhead");
+    head.appendChild(el("div", "num", String(i + 1)));
+    const main = el("div", "fmain");
+    main.appendChild(el("div", "fname", f.name || "Filtrs " + (i + 1)));
+    if (f.summary) main.appendChild(el("div", "fsum", f.summary));
+    head.appendChild(main);
+    card.appendChild(head);
+
+    // quick facts (only if the bot sends them: p = max price, y = min year, km = max km)
+    const facts = [];
+    if (f.p) facts.push("💶 līdz " + money(f.p));
+    if (f.y) facts.push("📅 no " + f.y);
+    if (f.km) facts.push("🛣 līdz " + km(f.km));
+    if (facts.length) {
+      const tags = el("div", "tags");
+      facts.forEach(t => tags.appendChild(el("span", "tag", t)));
+      card.appendChild(tags);
+    }
+
+    const row = el("div", "frow");
+    const editBtn = el("button", "btn-soft", "✏️ Mainīt");
+    const delBtn = el("button", "btn-icon");
+    delBtn.innerHTML = ICON_TRASH;
+    delBtn.setAttribute("aria-label", "Dzēst");
+    row.append(editBtn, delBtn);
+    card.appendChild(row);
+
+    const box = el("div", "edit");
+    box.hidden = true;
+    const ta = el("textarea");
+    ta.maxLength = 500;
+    ta.placeholder = "Ko mainīt? Piemēram: līdz 10 000 €";
+    const act = el("div", "actions");
+    const mic = el("button", "btn-mic");
+    mic.innerHTML = ICON_MIC;
+    mic.setAttribute("aria-label", "Ierunāt izmaiņas");
+    const save = el("button", "btn-primary", "Saglabāt");
+    save.disabled = true;
+    act.append(mic, save);
+    box.append(ta, act);
+    card.appendChild(box);
+
+    ta.addEventListener("input", () => { save.disabled = !ta.value.trim(); autoGrow(ta); });
+    mic.onclick = () => startVoice(f.id);
+    save.onclick = () => { const text = ta.value.trim(); if (text) send({ a: "edit", id: f.id, text }); };
+
+    editBtn.onclick = () => {
+      haptic("select");
+      const opening = box.hidden;
+      if (openCard && openCard !== card) closeEdit(openCard);   // only one open at a time
+      if (opening) {
+        box.hidden = false; card.classList.add("open"); editBtn.textContent = "Aizvērt";
+        openCard = card; ta.focus();
+      } else closeEdit(card);
+    };
+    card._close = () => { box.hidden = true; card.classList.remove("open"); editBtn.textContent = "✏️ Mainīt"; };
+
+    delBtn.onclick = () => {
+      haptic("impact", "medium");
+      confirmBox(`Dzēst filtru "${f.name || f.summary}"?`, ok => { if (ok) send({ a: "del", id: f.id }); });
+    };
+    list.appendChild(card);
+  });
+  function closeEdit(card) { card._close(); if (openCard === card) openCard = null; }
+
+  // ---------- diagnostics (tap the version line) ----------
+  $("diag").textContent =
+    "adrese: " + (voiceUrl ? "ir" : "NAV") +
+    " | atslēga: " + (voiceKey ? "ir" : "NAV") +
+    " | mikrofons: " + (navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? "ir" : "NAV") +
+    " | https: " + (window.isSecureContext ? "jā" : "NĒ") +
+    " | filtri: " + (param("d") ? "ir" : "NAV") +
+    " | bots tiešsaistē: " + (live ? "jā" : "nē") +
+    " | " + (tg ? tg.platform + " " + tg.version : "nav telegram");
+  $("ver").onclick = () => { $("diag").hidden = !$("diag").hidden; };
+
+  // ---------- voice recording ----------
+  // Records the microphone, turns it into a small WAV file and sends it to the bot.
+  let rec = null;
+
+  // ----- smooth sound wave (drawn 60 times a second, grows when you speak) -----
+  const canvas = $("wave");
+  const pen = canvas.getContext("2d");
+  let level = 0, target = 0, phase = 0, raf = 0;
+  function sizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = canvas.clientWidth * dpr;
+    canvas.height = canvas.clientHeight * dpr;
+    pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  const WAVES = [   // three soft lines on top of each other
+    { freq: 1.5, speed: 1.0, size: 1.00, alpha: 1.00, width: 3.5 },
+    { freq: 2.2, speed: -0.8, size: 0.70, alpha: 0.45, width: 2.5 },
+    { freq: 1.1, speed: 1.4, size: 0.50, alpha: 0.25, width: 2 },
+  ];
+  function drawWave() {
+    if (rec && rec.analyser) {
+      rec.analyser.getFloatTimeDomainData(rec.samples);
+      let sum = 0;
+      for (let i = 0; i < rec.samples.length; i++) sum += rec.samples[i] * rec.samples[i];
+      target = Math.min(1, Math.sqrt(sum / rec.samples.length) * 10);
+    } else target = 0;
+    level += (target - level) * (target > level ? 0.30 : 0.07);   // rises fast, calms down slowly
+    phase += 0.06 + level * 0.22;
+
+    const w = canvas.clientWidth, h = canvas.clientHeight, mid = h / 2;
+    const color = getComputedStyle(canvas).color;
+    pen.clearRect(0, 0, w, h);
+    pen.lineCap = "round";
+    WAVES.forEach(wv => {
+      const amp = (3 + level * (mid - 8)) * wv.size;
+      pen.beginPath();
+      for (let x = 0; x <= w; x += 2) {
+        const t = x / w;
+        const edge = Math.pow(Math.sin(Math.PI * t), 2);     // thin at the sides, full in the middle
+        const y = mid + Math.sin(t * Math.PI * 2 * wv.freq + phase * wv.speed) * amp * edge;
+        x ? pen.lineTo(x, y) : pen.moveTo(x, y);
+      }
+      pen.globalAlpha = wv.alpha;
+      pen.strokeStyle = color;
+      pen.lineWidth = wv.width;
+      pen.stroke();
+    });
+    pen.globalAlpha = 1;
+    raf = requestAnimationFrame(drawWave);
+  }
+
+  // ----- sheet states -----
+  function openSheet(view) {
+    ["recLive", "recSending", "recNoMic"].forEach(v => $(v).hidden = v !== view);
+    $("recSheet").hidden = false;
+    try { if (canUse("6.1")) { tg.BackButton.onClick(onBack); tg.BackButton.show(); } } catch (e) {}
+  }
+  function onBack() { cancelVoice(); }
+
+  // When the mic can't be used, explain why and let the user choose (no automatic jump to the chat)
+  let noMicId = 0;
+  function showNoMic(title, text, id) {
+    noMicId = id;
+    $("noMicIcon").innerHTML = ICON_MIC;
+    $("noMicTitle").textContent = title;
+    $("noMicText").textContent = text;
+    openSheet("recNoMic");
+    haptic("notify", "warning");
+  }
+  $("noMicClose").onclick = () => closeSheet();
+  $("noMicChat").onclick = () => send({ a: "voice", id: noMicId });   // bot asks for a voice message in the chat
+
+  async function startVoice(id) {
+    if (rec) return;
+    if (!voiceUrl) {
+      showNoMic("Bots tika restartēts",
+        "Aizver šo lapu, uzraksti botam /start un atver Alerto vēlreiz. Vai arī ieraksti balss ziņu čatā.", id);
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showNoMic("Mikrofons nav pieejams",
+        "Šī Telegram lietotne neļauj lapām izmantot mikrofonu. Atver Alerto telefonā vai ieraksti balss ziņu čatā.", id);
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      showNoMic("Nav atļaujas mikrofonam",
+        "Atļauj Telegram izmantot mikrofonu: tālruņa Iestatījumi > Lietotnes > Telegram > Atļaujas > Mikrofons. Tad mēģini vēlreiz.", id);
+      return;
+    }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();          // only for the wave picture
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    proc.onaudioprocess = ev => chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    source.connect(proc);
+    proc.connect(ctx.destination);
+
+    rec = { id, stream, ctx, proc, chunks, analyser, samples: new Float32Array(analyser.fftSize), started: Date.now() };
+    $("recSub").textContent = id ? "Saki, ko mainīt šajā filtrā" : "Saki, kādu auto meklē";
+    openSheet("recLive");
+    sizeCanvas();
+    level = 0;
+    cancelAnimationFrame(raf);
+    drawWave();
+    haptic("impact", "medium");
+
+    const tick = () => {
+      if (!rec) return;
+      const s = Math.floor((Date.now() - rec.started) / 1000);
+      $("recTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      $("recBar").style.width = Math.min(100, (Date.now() - rec.started) / (MAX_SECONDS * 10)) + "%";
+      if (s >= MAX_SECONDS) sendVoice();
+    };
+    tick();
+    rec.timer = setInterval(tick, 200);
+  }
+
+  function stopRecording() {   // turns the mic off and returns what was recorded
+    const r = rec; rec = null;
+    if (!r) return null;
+    clearInterval(r.timer);
+    r.proc.onaudioprocess = null;
+    r.proc.disconnect();
+    r.stream.getTracks().forEach(t => t.stop());
+    r.rate = r.ctx.sampleRate;
+    r.ctx.close();
+    return r;
+  }
+  function closeSheet() {
+    cancelAnimationFrame(raf);
+    $("recSheet").hidden = true;
+    try { if (canUse("6.1")) { tg.BackButton.offClick(onBack); tg.BackButton.hide(); } } catch (e) {}
+  }
+  function cancelVoice() { stopRecording(); closeSheet(); haptic("impact", "light"); }
+
+  async function sendVoice() {
+    const r = stopRecording();
+    if (!r) return;
+    if (r.chunks.length < 6) { closeSheet(); notify("Ieraksts bija par īsu. Mēģini vēlreiz."); return; }
+    cancelAnimationFrame(raf);
+    openSheet("recSending");
+    try {
+      const wav = makeWav(r.chunks, r.rate, 16000);
+      const res = await fetch(voiceUrl + "/voice", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ initData: tg ? tg.initData : "", key: voiceKey, id: r.id, audio: toBase64(wav) })
+      });
+      if (!res.ok) throw new Error(res.status);
+      haptic("notify", "success");
+      if (tg) tg.close(); else closeSheet();   // the bot answers in the chat
+    } catch (e) {
+      closeSheet();
+      haptic("notify", "error");
+      notify("Neizdevās nosūtīt. Aizver lapu, uzraksti botam /start un mēģini vēlreiz.");
+    }
+  }
+  $("recCancel").onclick = cancelVoice;
+  $("recSend").onclick = sendVoice;
 
   // join the pieces, lower the quality to 16 kHz (enough for speech), build a WAV file
   function makeWav(chunks, fromRate, toRate) {
@@ -21,12 +643,9 @@
     }
     return new Uint8Array(buf);
   }
-
   function toBase64(bytes) {
     let s = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    }
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   }
 </script>
